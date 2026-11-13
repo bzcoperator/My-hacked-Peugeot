@@ -1,0 +1,19 @@
+# APKs, decompiled output and captures: never commit
+*.apk
+*.xapk
+*.aab
+decompiled/
+jadx-out/
+apktool-out/
+captures/
+*.har
+*.pcap
+*.mitm
+# Secrets and local config
+.env
+*.env
+secrets.*
+tokens.*
+config.local.*
+__pycache__/
+.venv/
