@@ -17,3 +17,8 @@ tokens.*
 config.local.*
 __pycache__/
 .venv/
+# BLE captures and pairing data
+*.snoop
+btsnoop_hci.log
+*.pcapng
+ble_*.json

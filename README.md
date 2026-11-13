@@ -6,34 +6,45 @@ directly, from a script or a Home Assistant integration.
 
 Scope: my own vehicle, my own account, personal use. Interoperability work only.
 
-## Approach
+## Approach (BLE-first)
 
-1. **Get the APK** you installed (`adb shell pm path <pkg>` then `adb pull`),
-   or from a mirror you already trust. Keep it out of git (see `.gitignore`).
-2. **Static analysis** with jadx / apktool:
-   - find the base URLs, client ID/secret and OAuth flow
-   - find the vehicle command/status endpoints and their payloads
-   - check for certificate pinning (`network_security_config.xml`, OkHttp
-     `CertificatePinner`)
-3. **Dynamic analysis** on a phone or emulator you control:
-   - proxy traffic through mitmproxy/Burp with the app's CA installed
-   - if pinned, bypass with Frida (`objection android sslpinning disable`)
-     or patch the APK
-   - record one action at a time (status refresh, preconditioning, doors) and
-     diff the requests
-4. **Document** every endpoint in `docs/api.md`: method, path, headers (names
-   only, never values), request/response schema, observed errors.
-5. **Build a client** (`src/`) that performs login, refresh tokens and reads
-   vehicle status. Start read-only. Add remote commands only after the read
-   path is stable.
-6. **Integrate** with Home Assistant (REST/custom component) or run as a CLI.
+The app receives vehicle data over Bluetooth, so the primary path is the
+local BLE link. The cloud/OAuth work is secondary and only matters for
+remote features.
+
+1. **Capture the BLE traffic**
+   - Enable *Bluetooth HCI snoop log* on the Android phone (Developer options),
+     then use the app near the car. Pull `btsnoop_hci.log` with `adb bugreport`
+     or from the device path. Keep captures out of git.
+   - Optional: an nRF52840 dongle with Nordic's BLE sniffer for over-the-air
+     capture without the phone.
+2. **Map the GATT database**
+   - Scan with nRF Connect or `bleak` to list services, characteristics and
+     descriptors. Record UUIDs and properties (read/write/notify) in
+     `docs/ble.md`.
+   - Subscribe to notify characteristics while doing one action at a time
+     (open a door, refresh status, climate on) and log which values change.
+3. **Decode the payloads**
+   - Compare captures across actions and states (doors open/closed, charge
+     level, mileage) to infer byte layouts and scaling.
+   - Check whether values are encrypted or signed at the application layer,
+     beyond BLE link encryption. This decides how hard the protocol is.
+4. **Check the app's code**
+   - Use jadx on the APK to locate the BLE UUIDs, parsers and any crypto
+     routines, which speeds up step 3.
+5. **Build a read-only BLE client** (`src/`) using `bleak` on a Raspberry Pi
+   or other host near the car. Expose status to Home Assistant. Add write
+   commands only after read is stable and the pairing/auth model is understood.
+6. **Cloud API (secondary)**: only for remote features (location, remote
+   start). Use `docs/api.md` and the existing projects linked below.
 
 ## Safety rules
 
-- Read-only first. Remote commands (unlock, climate, horn, engine) get
-  confirmation logic and rate limits before they are exposed.
-- Never commit credentials, tokens, VINs, or captured traffic.
-- Keep secrets in environment variables or a local secrets file in `.gitignore`.
+- Read-only first. Write or command characteristics (unlock, climate, engine)
+  get confirmation logic and rate limits before they are exposed.
+- Do not bypass or clone the digital-key authentication. Work only on data
+  and commands your own app session is already allowed to use.
+- Never commit captures, keys, pairing data, VINs or MAC addresses.
 
 ## Known landscape (as of 2026-11)
 
