@@ -22,4 +22,3 @@ __pycache__/
 btsnoop_hci.log
 *.pcapng
 ble_*.json
-!captures/.gitkeep
